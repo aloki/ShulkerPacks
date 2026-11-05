@@ -126,7 +126,7 @@ public class ShulkerListener implements Listener {
         // prevent the player from opening the shulkerbox in the result slot of an inventory (this can be done with dyes)
         if (event.getSlotType() == InventoryType.SlotType.RESULT) return;
 
-        if (clickedInventory.getHolder() != null && clickedInventory.getHolder().getClass().toString().endsWith(".CraftBarrel") && !main.canOpenInBarrels)
+        if (!main.canOpenInBarrels && clickedInventory.getHolder(false) instanceof org.bukkit.block.Barrel)
             return;
 
         if (!main.canOpenInEnderChest && type == InventoryType.ENDER_CHEST) return;
