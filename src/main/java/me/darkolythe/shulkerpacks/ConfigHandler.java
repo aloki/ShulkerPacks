@@ -18,6 +18,9 @@ public class ConfigHandler {
         main.canOpenInInventory = config.getBoolean("canOpenInInventory", true);
         main.canPlaceShulker = config.getBoolean("canPlaceShulker", true);
         main.blacklist = config.getStringList("blacklistedInventories");
+        main.blacklistPlain = main.blacklist.stream()
+                .map(str -> main.plainSerializer.serialize(main.legacySerializer.deserialize(str)))
+                .toList();
         main.canOpenInAir = config.getBoolean("canOpenInAir", true);
         main.allowMultiplePlayers = config.getBoolean("allowMultiplePlayers", true);
         main.openPreviousInv = config.getBoolean("openPreviousInventory", false);

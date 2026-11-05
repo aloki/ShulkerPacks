@@ -3,7 +3,6 @@ package me.darkolythe.shulkerpacks;
 import com.destroystokyo.paper.MaterialTags;
 import io.papermc.paper.event.block.BlockPreDispenseEvent;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.*;
 import org.bukkit.block.Block;
@@ -20,10 +19,13 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.jetbrains.annotations.Nullable;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public class ShulkerListener implements Listener {
 
@@ -46,7 +48,7 @@ public class ShulkerListener implements Listener {
     public void onInventoryDrag(InventoryDragEvent event) {
         if (event.getWhoClicked() instanceof Player player) {
             Bukkit.getServer().getScheduler().scheduleSyncDelayedTask(main, () -> {
-                if (!saveShulker(player, event.getView().title())) {
+                if (!saveShulker(player, () -> event.getView().title())) {
                     event.setCancelled(true);
                 }
             }, 1);
@@ -131,11 +133,11 @@ public class ShulkerListener implements Listener {
 
         if (!main.canOpenInEnderChest && type == InventoryType.ENDER_CHEST) return;
 
-        for (String str : main.blacklist) {
-            PlainTextComponentSerializer plainText = PlainTextComponentSerializer.plainText();
-            LegacyComponentSerializer legacy = LegacyComponentSerializer.legacy('§');
-            if (plainText.serialize(player.getOpenInventory().title()).equals(plainText.serialize(legacy.deserialize(str))))
-                return;
+        if (!main.blacklistPlain.isEmpty()) {
+            String openTitle = PlainTextComponentSerializer.plainText().serialize(player.getOpenInventory().title());
+            for (String str : main.blacklistPlain) {
+                if (openTitle.equals(str)) return;
+            }
         }
 
         if (!main.shiftClickToOpen || event.isShiftClick()) {
@@ -149,7 +151,7 @@ public class ShulkerListener implements Listener {
         }
 
         Bukkit.getServer().getScheduler().scheduleSyncDelayedTask(main, () -> {
-            if (!saveShulker(player, event.getView().title())) {
+            if (!saveShulker(player, () -> event.getView().title())) {
                 event.setCancelled(true);
             }
         }, 1);
@@ -168,7 +170,7 @@ public class ShulkerListener implements Listener {
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
         if (event.getPlayer() instanceof Player player) {
-            if (saveShulker(player, player.getOpenInventory().title()) && main.openPreviousInv)
+            if (saveShulker(player, () -> player.getOpenInventory().title()) && main.openPreviousInv)
                 openPreviousInventory(player);
             ShulkerPacks.openShulkers.remove(player);
         }
@@ -234,16 +236,21 @@ public class ShulkerListener implements Listener {
     /*
     Saves the shulker data in the itemmeta
      */
-    public boolean saveShulker(Player player, Component title) {
+    public boolean saveShulker(Player player, Supplier<Component> title) {
         try {
             ItemStack item = ShulkerPacks.openShulkers.get(player);
             if (item == null) return false;
 
             Component itemTitle = item.hasItemMeta() && item.getItemMeta().hasDisplayName() ? item.getItemMeta().displayName() : main.defaultName;
-            if (title.equals(itemTitle)) {
+            if (title.get().equals(itemTitle)) {
+                ItemStack[] viewContents = main.openInventories.get(player).getContents();
+                if (containsSame(item, viewContents)) {
+                    updateAllInventories(item, viewContents);
+                    return true;
+                }
                 BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
                 ShulkerBox shulker = (ShulkerBox) meta.getBlockState();
-                shulker.getInventory().setContents(main.openInventories.get(player).getContents());
+                shulker.getInventory().setContents(viewContents);
                 meta.setBlockState(shulker);
                 item.setItemMeta(meta);
                 ShulkerPacks.openShulkers.put(player, item);
@@ -256,6 +263,33 @@ public class ShulkerListener implements Listener {
             return false;
         }
         return false;
+    }
+
+    // A missing container component is never treated as unchanged, saving an empty view may add one
+    private static boolean containsSame(ItemStack item, ItemStack[] viewContents) {
+        ItemContainerContents stored = item.getData(DataComponentTypes.CONTAINER);
+        if (stored == null) return false;
+        List<ItemStack> storedContents = stored.contents();
+        if (storedContents.size() > viewContents.length) return false;
+        for (int i = 0; i < viewContents.length; i++) {
+            ItemStack view = viewContents[i];
+            boolean viewEmpty = view == null || view.isEmpty();
+            if (i >= storedContents.size()) {
+                if (!viewEmpty) return false;
+                continue;
+            }
+            ItemStack saved = storedContents.get(i);
+            if (saved.isEmpty() ? !viewEmpty : viewEmpty || !saved.equals(view)) return false;
+        }
+        return true;
+    }
+
+    private void updateAllInventories(ItemStack item, ItemStack[] contents) {
+        for (Player p : ShulkerPacks.openShulkers.keySet()) {
+            if (!ShulkerPacks.openShulkers.get(p).isSimilar(item)) continue;
+            p.getOpenInventory().getTopInventory().setContents(contents);
+            p.updateInventory();
+        }
     }
 
     private void updateAllInventories(ItemStack item) {

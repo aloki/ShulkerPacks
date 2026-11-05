@@ -30,6 +30,7 @@ public final class ShulkerPacks extends JavaPlugin {
     boolean canOpenInChests = true;
     boolean openPreviousInv = false;
     List<String> blacklist = new ArrayList<>();
+    List<String> blacklistPlain = List.of();
     Component defaultName = MiniMessage.miniMessage().deserialize("<blue>Shulker Pack");
     boolean pvpTimerEnabled = false;
     boolean shiftClickToOpen = false;
